@@ -41,7 +41,7 @@ template <typename T> int sign(T val)
 robot_t::robot_t()
 {
   stoped = false;
-  wheel_dist = 0.05996;
+  wheel_dist = 0.12;
   wheel_radius = 0.03419;
   dv_max = 5;
   dw_max = 10;
