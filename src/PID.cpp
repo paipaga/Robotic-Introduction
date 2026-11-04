@@ -86,7 +86,7 @@ float PID_t::calc(float new_y_ref, float new_y)
   //if (m > m_max || m < m_min) {
   if ((m > m_max && e > 0) || (m < m_min && e < 0)) {
     // undo integration
-    //Se -= e * ppars->dt;
+    Se -= e * ppars->dt;
   }
   
   // Saturate the output
