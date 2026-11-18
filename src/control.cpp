@@ -135,9 +135,11 @@ class main_fsm_t: public state_machine_t
       robot.control_mode = cm_kinematics;
       
       if (robot.IRLine.seing_line) {
-        // write your code here
-        //...
-
+        float w = 0;
+        for (int i = 0; i < 5; i++) {
+          w += robot.IRLine.IR_values[i] * robot.IR_W_gain[i];
+        }
+        robot.w_req = w;
 
       } else if (robot.IRLine.last_black_timer.time() < robot.no_line_interval) {
         // Keep previous v and w

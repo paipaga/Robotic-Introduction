@@ -193,10 +193,14 @@ void action_t::follow_track(void)
   // robot.v_req: the desired linear speed in m/s (max value ~ 0.4 m/s)
 
   if (robot.IRLine.found_center) {
-    // write your code here
+    // w proportional to the line position
+    robot.v_req = v_nom;
+    robot.w_req = ktrack * robot.IRLine.pos_center;
   } else {
     // Stop and rotate to find the line again
-
+    // (w_req still holds the last value, so it keeps turning to the same side)
+    robot.v_req = 0;
+    robot.w_req = w0 * sign(robot.w_req);
   }
 
 }
