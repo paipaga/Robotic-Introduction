@@ -173,7 +173,7 @@ class main_fsm_t: public state_machine_t
       LED_fsm.state = 4; // No blinking
 
       action.follow_track();
-      //track_localization(robot, w_list);
+      track_localization(robot, w_list);
 
     } else if (state == 200) {  // Direct stop (works even if the PID is unstable)
       robot.control_mode = cm_voltage;

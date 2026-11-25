@@ -270,8 +270,18 @@ void fill_track_segment_list(void)
                   0.16, -0.15);
   segment_list.push(Seg);
 
-  // Complete the list...
+  // For the vertical segments only x is used in the correction;
+  // their y values just set the direction (and so the angle)
 
+  // Second segment (index 1): right side, going up (theta = +90º)
+  Seg.set_points(0.235, -0.075,
+                 0.235,  0.10);
+  segment_list.push(Seg);
+
+  // Third segment (index 2): left side, going down (theta = -90º)
+  Seg.set_points(-0.235,  0.10,
+                 -0.235, -0.075);
+  segment_list.push(Seg);
 }
 
 void track_localization(robot_t& robot, float_list_t& w_list)
@@ -295,18 +305,17 @@ void track_localization(robot_t& robot, float_list_t& w_list)
           robot.thetae = seg.angle;
 
           // you can do different updates for each segment
-          if (robot.align_index == 0) {
-            //robot.xe  = ...
-            //robot.ye  = ...
+          // Only the coordinate across the segment is known;
+          // the one along the segment is kept from the odometry
+          if (robot.align_index == 0) {         // Bottom: y = Y1
+            robot.ye = seg.Pi.y;
 
-          } else if (robot.align_index == 1) {
-            //robot.xe  = ...
-            //robot.ye  = ...
-            
-          } else if (robot.align_index == 2) { 
-            //robot.xe  = ...
-            //robot.ye  = ...
-          }         
+          } else if (robot.align_index == 1) {  // Right side: x = X2
+            robot.xe = seg.Pi.x;
+
+          } else if (robot.align_index == 2) {  // Left side: x = -X2
+            robot.xe = seg.Pi.x;
+          }
           break; // We found the segment, it is done!
         }
       }
