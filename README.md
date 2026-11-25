@@ -125,3 +125,70 @@ valores corrigidos `15, 831, 780, 25, 14`, total 1665 →
 Estado do ComRobot durante o teste no estado 114 (Vnom = 0.1, Ktrack = −0.1, w0 = 3, linha centrada, `Line pos` ≈ 0.23 mm):
 
 ![ComRobot no estado 114](images/image.png)
+
+---
+
+## `eb77744` — Ponto 9: correção da pose usando a pista
+
+**Ficheiros:** [`src/actions.cpp`](src/actions.cpp) (`fill_track_segment_list()` e `track_localization()`) e [`src/control.cpp`](src/control.cpp) (estado 114)
+
+**Problema:** a odometria integra pequenos erros a cada ciclo (escorregamento das rodas, erro no `wheel_radius` e no `wheel_dist`), por isso ao fim de algumas voltas a pose estimada afasta-se da real.
+
+**Ideia:** quando o robô segue um troço reto da pista, sabe-se o seu **ângulo** e **uma das coordenadas**. Esta informação é usada para corrigir a estimativa.
+
+### Segmentos registados
+
+```cpp
+// S1 (index 0): bottom, theta = 0
+Seg.set_points(-0.16, -0.15,  0.16, -0.15);
+// S2 (index 1): right side, going up, theta = +90º
+Seg.set_points( 0.235, -0.075,  0.235,  0.10);
+// S3 (index 2): left side, going down, theta = -90º
+Seg.set_points(-0.235,  0.10,  -0.235, -0.075);
+```
+
+| Índice | Segmento | Ângulo | Coordenada conhecida |
+|---|---|---|---|
+| 0 | S1, em baixo | 0° | y = Y1 = −0.15 |
+| 1 | S2, lado direito | +90° | x = X2 = 0.235 |
+| 2 | S3, lado esquerdo | −90° | x = −X2 = −0.235 |
+
+O ângulo de cada segmento é calculado em `segment_t::refresh()` com `atan2(Pf.y − Pi.y, Pf.x − Pi.x)`, por isso a **ordem dos pontos define o sentido**. O robô percorre a pista no sentido anti-horário: S2 é percorrido para cima e S3 para baixo. Nos segmentos verticais, os valores de y só servem para definir essa direção; não entram na correção.
+
+### Deteção de movimento estável
+
+Em cada ciclo, `action_t::update_mean_abs_w()` guarda ω numa lista circular com as últimas **16 amostras** (16 × 40 ms = 0.64 s) e calcula a média dos valores absolutos:
+
+`ma_w(k) = (1/n) · Σ |ω(i)|`
+
+A correção só é aplicada quando se verificam três condições:
+1. `mean_abs_w < 0.5 rad/s`: o robô está a andar a direito;
+2. `mean_abs_w < prev_mean_abs_w`: o movimento está a estabilizar, e não a entrar numa curva;
+3. `|θ_estimado − ângulo_do_segmento| < 20°`: identifica em que segmento o robô está.
+
+As diagonais do "M" (±0.7045 rad ≈ ±40°) ficam fora da tolerância de 20° em relação a 0° e ±90°, por isso não são confundidas com os segmentos retos.
+
+### Correção aplicada
+
+```cpp
+robot.thetae = seg.angle;               // angle of the segment
+if (robot.align_index == 0) {           // Bottom: y = Y1
+  robot.ye = seg.Pi.y;
+} else if (robot.align_index == 1) {    // Right side: x = X2
+  robot.xe = seg.Pi.x;
+} else if (robot.align_index == 2) {    // Left side: x = -X2
+  robot.xe = seg.Pi.x;
+}
+```
+
+- O **ângulo** é forçado ao do segmento.
+- Só é corrigida a coordenada **perpendicular** ao segmento. A coordenada ao longo do segmento não é conhecida, por isso mantém-se a da odometria.
+- Quando a correção é aplicada, o **LED acende**. No estado 114 o piscar normal está desligado (`LED_fsm.state = 4`), por isso o LED indica só a localização.
+
+No estado 114 (`as_follow_track`), a chamada `track_localization(robot, w_list);` foi descomentada.
+
+### Teste
+
+1. Colocar o robô em P0 = (0, −0.15) com θ = 0 e introduzir esta pose no ComRobot ("Set xyθ").
+2. Estado 114 e 3 voltas à pista.
+3. Comparar a pose estimada (células 13–15, coluna 7) e o desenho no separador UserChart, com e sem a correção.
