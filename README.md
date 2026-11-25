@@ -128,7 +128,10 @@ Estado do ComRobot durante o teste no estado 114 (Vnom = 0.1, Ktrack = −0.1, w
 
 ---
 
-## `eb77744` — Ponto 9: correção da pose usando a pista
+## `eb77744` + `6935431` — Ponto 9: correção da pose usando a pista
+
+- `eb77744`: versão inicial, com os 3 segmentos da pista do guião (baixo, direita e esquerda).
+- `6935431`: adaptação à **nossa pista**, que tem também um troço reto horizontal em cima. Foi acrescentado esse segmento (índice 2), e o lado esquerdo passou para o índice 3.
 
 **Ficheiros:** [`src/actions.cpp`](src/actions.cpp) (`fill_track_segment_list()` e `track_localization()`) e [`src/control.cpp`](src/control.cpp) (estado 114)
 
@@ -139,21 +142,26 @@ Estado do ComRobot durante o teste no estado 114 (Vnom = 0.1, Ktrack = −0.1, w
 ### Segmentos registados
 
 ```cpp
-// S1 (index 0): bottom, theta = 0
-Seg.set_points(-0.16, -0.15,  0.16, -0.15);
-// S2 (index 1): right side, going up, theta = +90º
+// index 0: bottom, going right, theta = 0
+Seg.set_points(-0.16, -0.15,   0.16, -0.15);
+// index 1: right side, going up, theta = +90º
 Seg.set_points( 0.235, -0.075,  0.235,  0.10);
-// S3 (index 2): left side, going down, theta = -90º
+// index 2: top, going left, theta = 180º
+Seg.set_points( 0.16,  0.15,  -0.16,  0.15);
+// index 3: left side, going down, theta = -90º
 Seg.set_points(-0.235,  0.10,  -0.235, -0.075);
 ```
 
-| Índice | Segmento | Ângulo | Coordenada conhecida |
-|---|---|---|---|
-| 0 | S1, em baixo | 0° | y = Y1 = −0.15 |
-| 1 | S2, lado direito | +90° | x = X2 = 0.235 |
-| 2 | S3, lado esquerdo | −90° | x = −X2 = −0.235 |
+| Índice | Segmento | Sentido | Ângulo | Coordenada conhecida |
+|---|---|---|---|---|
+| 0 | Em baixo | → | 0° | y = −0.15 |
+| 1 | Lado direito | ↑ | +90° | x = 0.235 |
+| 2 | Em cima | ← | 180° | y = 0.15 |
+| 3 | Lado esquerdo | ↓ | −90° | x = −0.235 |
 
-O ângulo de cada segmento é calculado em `segment_t::refresh()` com `atan2(Pf.y − Pi.y, Pf.x − Pi.x)`, por isso a **ordem dos pontos define o sentido**. O robô percorre a pista no sentido anti-horário: S2 é percorrido para cima e S3 para baixo. Nos segmentos verticais, os valores de y só servem para definir essa direção; não entram na correção.
+O ângulo de cada segmento é calculado em `segment_t::refresh()` com `atan2(Pf.y − Pi.y, Pf.x − Pi.x)`, por isso a **ordem dos pontos define o sentido**. O robô percorre a pista no sentido anti-horário, começando em P0 = (0, −0.15) com θ = 0: em baixo anda para a direita, sobe pela direita, em cima anda para a esquerda e desce pela esquerda.
+
+Só a coordenada **perpendicular** a cada segmento entra na correção. Os outros valores (o x nos troços horizontais, o y nos verticais) só servem para definir a direção do segmento.
 
 ### Deteção de movimento estável
 
@@ -166,23 +174,26 @@ A correção só é aplicada quando se verificam três condições:
 2. `mean_abs_w < prev_mean_abs_w`: o movimento está a estabilizar, e não a entrar numa curva;
 3. `|θ_estimado − ângulo_do_segmento| < 20°`: identifica em que segmento o robô está.
 
-As diagonais do "M" (±0.7045 rad ≈ ±40°) ficam fora da tolerância de 20° em relação a 0° e ±90°, por isso não são confundidas com os segmentos retos.
+Os 4 segmentos estão separados por 90°, muito mais do que a tolerância de 20°, por isso cada orientação corresponde a um único segmento. O ângulo de 180° funciona dos dois lados da descontinuidade ±π, porque `dif_angle()` normaliza a diferença: um θ estimado de −179° também é reconhecido como o troço de cima.
 
 ### Correção aplicada
 
 ```cpp
 robot.thetae = seg.angle;               // angle of the segment
-if (robot.align_index == 0) {           // Bottom: y = Y1
+if (robot.align_index == 0) {           // Bottom: y is known
   robot.ye = seg.Pi.y;
-} else if (robot.align_index == 1) {    // Right side: x = X2
+} else if (robot.align_index == 1) {    // Right side: x is known
   robot.xe = seg.Pi.x;
-} else if (robot.align_index == 2) {    // Left side: x = -X2
+} else if (robot.align_index == 2) {    // Top: y is known
+  robot.ye = seg.Pi.y;
+} else if (robot.align_index == 3) {    // Left side: x is known
   robot.xe = seg.Pi.x;
 }
 ```
 
 - O **ângulo** é forçado ao do segmento.
-- Só é corrigida a coordenada **perpendicular** ao segmento. A coordenada ao longo do segmento não é conhecida, por isso mantém-se a da odometria.
+- Só é corrigida a coordenada **perpendicular** ao segmento: o y nos troços horizontais e o x nos verticais. A coordenada ao longo do segmento não é conhecida, por isso mantém-se a da odometria.
+- Na primeira versão havia um erro no troço de cima, `robot.xe = seg.Pi.y`, que punha o y no x. Foi corrigido para `robot.ye = seg.Pi.y`.
 - Quando a correção é aplicada, o **LED acende**. No estado 114 o piscar normal está desligado (`LED_fsm.state = 4`), por isso o LED indica só a localização.
 
 No estado 114 (`as_follow_track`), a chamada `track_localization(robot, w_list);` foi descomentada.
